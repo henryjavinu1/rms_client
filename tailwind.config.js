@@ -13,6 +13,7 @@ module.exports = {
           200: "#bbf7d0",
           600: "#16a34a",
           700: "#15803d",
+          800: "#14532d",
         },
         alert: {
           error: { bg: "#fee2e2", border: "#fca5a5", text: "#991b1b" },
