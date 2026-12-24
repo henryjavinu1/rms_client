@@ -13,6 +13,7 @@ import {
   openCashRegisterSession,
 } from "@/rms/cashier/cashRegisters.service";
 import type { CashRegisterRow } from "@/rms/cashier/cashRegisters.types";
+import { CustomerPicker } from "@/rms/clientes/CustomerPicker";
 import { ACTIVE_BRANCH_ID } from "@/rms/tables/constants";
 import { createOrder } from "@/rms/tables/orders.service";
 import { OrderPanel } from "@/rms/tables/OrderPanel";
@@ -87,6 +88,11 @@ export default function MesasPage() {
   const [llevarBusy, setLlevarBusy] = useState(false);
   const [llevarError, setLlevarError] = useState<string | null>(null);
   const [llevarNotice, setLlevarNotice] = useState<string | null>(null);
+
+  const [showDomicilio, setShowDomicilio] = useState(false);
+  const [domicilioBusy, setDomicilioBusy] = useState(false);
+  const [domicilioError, setDomicilioError] = useState<string | null>(null);
+  const [domicilioNotice, setDomicilioNotice] = useState<string | null>(null);
 
   const hasOpenSession = cashRegisters.some((r) => r.has_open_session);
 
@@ -234,6 +240,27 @@ export default function MesasPage() {
     }
   }
 
+  async function handlePickDomicilioCustomer(customer: { id_customer: string; label: string }) {
+    setDomicilioBusy(true);
+    setDomicilioError(null);
+    try {
+      await createOrder({
+        idBranch: ACTIVE_BRANCH_ID,
+        orderType: "DOMICILIO",
+        idWaiter: user?.id_user,
+        idCustomer: customer.id_customer,
+      });
+      setDomicilioNotice(
+        `Pedido a domicilio para ${customer.label} creado. El tablero de despacho todavía no está implementado.`,
+      );
+      setShowDomicilio(false);
+    } catch (err) {
+      setDomicilioError(err instanceof Error ? err.message : "No se pudo crear el pedido.");
+    } finally {
+      setDomicilioBusy(false);
+    }
+  }
+
   const tablesInArea = tables.filter((t) => t.id_area === activeAreaId);
   const visibleTables = useMemo(() => {
     if (!search.trim()) return tablesInArea;
@@ -278,9 +305,10 @@ export default function MesasPage() {
           </Button>
           <Button
             type="button"
-            disabled
-            title="Necesita búsqueda de cliente (no implementado todavía)"
-            className="opacity-50"
+            onClick={() => setShowDomicilio((v) => !v)}
+            disabled={!hasOpenSession}
+            title={!hasOpenSession ? "Necesita una caja abierta" : undefined}
+            className="disabled:opacity-50"
           >
             Domicilio
           </Button>
@@ -390,6 +418,24 @@ export default function MesasPage() {
       {llevarNotice ? (
         <p className="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
           {llevarNotice}
+        </p>
+      ) : null}
+
+      {showDomicilio ? (
+        <Card className="mb-4 max-w-md">
+          <CustomerPicker
+            onPick={handlePickDomicilioCustomer}
+            onCancel={() => setShowDomicilio(false)}
+          />
+          {domicilioBusy ? <p className="mt-2 text-sm text-gray-500">Creando pedido…</p> : null}
+          {domicilioError ? (
+            <p className="mt-2 text-sm text-red-700">{domicilioError}</p>
+          ) : null}
+        </Card>
+      ) : null}
+      {domicilioNotice ? (
+        <p className="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+          {domicilioNotice}
         </p>
       ) : null}
 
