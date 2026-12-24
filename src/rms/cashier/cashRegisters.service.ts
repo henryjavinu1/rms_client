@@ -1,6 +1,11 @@
 import { isAxiosError } from "axios";
 import { apiClient } from "@/core/http/apiClient";
-import type { ApiEnvelope, CashRegisterRow, OpenSessionPayload } from "./cashRegisters.types";
+import type {
+  ActiveSessionRow,
+  ApiEnvelope,
+  CashRegisterRow,
+  OpenSessionPayload,
+} from "./cashRegisters.types";
 
 function unwrap<T>(message = "No se pudo completar la operación."): (err: unknown) => never {
   return (err: unknown) => {
@@ -19,6 +24,19 @@ export async function fetchCashRegisters(idBranch: string): Promise<CashRegister
     return data.data ?? [];
   } catch (err) {
     return unwrap<CashRegisterRow[]>("No se pudieron cargar las cajas.")(err);
+  }
+}
+
+export async function fetchActiveSession(
+  idCashRegister: string,
+): Promise<ActiveSessionRow | null> {
+  try {
+    const { data } = await apiClient.get<ApiEnvelope<ActiveSessionRow[]>>(
+      `/cash-registers/sessions/active/${idCashRegister}`,
+    );
+    return data.data?.[0] ?? null;
+  } catch (err) {
+    return unwrap<ActiveSessionRow[]>("No se pudo cargar la sesión de caja.")(err);
   }
 }
 

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/rms/components/ui/Button";
 import { Card } from "@/rms/components/ui/Card";
 import { useAuthStore } from "@/rms/auth/auth.store";
+import { CobrarPanel } from "@/rms/facturacion/CobrarPanel";
+import type { RegisterSaleResult } from "@/rms/facturacion/facturacion.types";
 import { ACTIVE_BRANCH_ID } from "./constants";
 import {
   addOrderItem,
@@ -22,11 +24,13 @@ import type { TableFloorRow } from "./tables.types";
 export function OrderPanel({
   table,
   otherTables,
+  idCashRegisterSession,
   onClose,
   onFloorChanged,
 }: {
   table: TableFloorRow;
   otherTables: TableFloorRow[];
+  idCashRegisterSession: string | null;
   onClose: () => void;
   onFloorChanged: () => void;
 }) {
@@ -45,6 +49,7 @@ export function OrderPanel({
   const [showPicker, setShowPicker] = useState(false);
   const [showMovePicker, setShowMovePicker] = useState(false);
   const [showSendConfirm, setShowSendConfirm] = useState(false);
+  const [showCobrar, setShowCobrar] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function loadOrder(id: string) {
@@ -139,6 +144,16 @@ export function OrderPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleCobrarSuccess(result: RegisterSaleResult) {
+    setShowCobrar(false);
+    const parts = [`Venta ${result.o_sales_code} registrada.`];
+    if (result.o_change_due > 0) parts.push(`Cambio: L ${result.o_change_due.toFixed(2)}.`);
+    if (result.o_invoice_number) parts.push(`Factura ${result.o_invoice_number}.`);
+    setNotice(parts.join(" "));
+    onFloorChanged();
+    if (idOrder) await loadOrder(idOrder);
   }
 
   async function handleMoveOrMerge(target: TableFloorRow) {
@@ -332,34 +347,59 @@ export function OrderPanel({
             })()
           ) : null}
 
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={() => setShowPicker(true)} disabled={busy || showPicker}>
-              Agregar ítems
-            </Button>
-            {order.status === "ABIERTA" ? (
-              <Button onClick={handleRequestAccount} disabled={busy}>
-                Pre-cuenta
+          {showCobrar && idCashRegisterSession ? (
+            <CobrarPanel
+              idOrder={idOrder}
+              idCashRegisterSession={idCashRegisterSession}
+              order={order}
+              onSuccess={handleCobrarSuccess}
+              onCancel={() => setShowCobrar(false)}
+            />
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                onClick={() => setShowPicker(true)}
+                disabled={busy || showPicker}
+              >
+                Agregar ítems
               </Button>
-            ) : null}
-            <Button
-              type="button"
-              onClick={() => setShowMovePicker((v) => !v)}
-              disabled={busy || otherTables.length === 0}
-            >
-              Mover / unir
-            </Button>
-            <Button
-              type="button"
-              onClick={() => setShowSendConfirm(true)}
-              disabled={busy || order.items.length === 0}
-            >
-              Enviar a cocina
-            </Button>
-          </div>
+              {order.status === "ABIERTA" ? (
+                <Button onClick={handleRequestAccount} disabled={busy}>
+                  Pre-cuenta
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                onClick={() => setShowMovePicker((v) => !v)}
+                disabled={busy || otherTables.length === 0}
+              >
+                Mover / unir
+              </Button>
+              <Button
+                type="button"
+                onClick={() => setShowSendConfirm(true)}
+                disabled={busy || order.items.length === 0}
+              >
+                Enviar a cocina
+              </Button>
+              {order.items.length > 0 &&
+              (order.status === "ABIERTA" || order.status === "CUENTA_SOLICITADA") ? (
+                <Button
+                  type="button"
+                  onClick={() => setShowCobrar(true)}
+                  disabled={busy || !idCashRegisterSession}
+                  title={!idCashRegisterSession ? "Necesita una caja abierta" : undefined}
+                  className="border-brand-600 bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-60"
+                >
+                  Cobrar
+                </Button>
+              ) : null}
+            </div>
+          )}
 
           <p className="text-xs text-gray-400">
-            Dividir cuenta y Cobrar necesitan el módulo de Caja (abrir caja + pagos) — todavía no
-            está conectado.
+            Dividir cuenta todavía no está conectado.
           </p>
         </div>
       ) : null}

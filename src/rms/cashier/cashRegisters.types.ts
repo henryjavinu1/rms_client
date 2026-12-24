@@ -19,3 +19,11 @@ export interface OpenSessionPayload {
   openingAmount: number;
   observations?: string;
 }
+
+export interface ActiveSessionRow {
+  id_cash_register_session: string;
+  id_user: string;
+  nick_name: string;
+  opened_at: string;
+  opening_amount: number;
+}

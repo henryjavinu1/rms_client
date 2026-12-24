@@ -7,7 +7,11 @@ import { Button } from "@/rms/components/ui/Button";
 import { Card } from "@/rms/components/ui/Card";
 import { createArea, fetchAreas } from "@/rms/tables/areas.service";
 import type { AreaRow } from "@/rms/tables/areas.types";
-import { fetchCashRegisters, openCashRegisterSession } from "@/rms/cashier/cashRegisters.service";
+import {
+  fetchActiveSession,
+  fetchCashRegisters,
+  openCashRegisterSession,
+} from "@/rms/cashier/cashRegisters.service";
 import type { CashRegisterRow } from "@/rms/cashier/cashRegisters.types";
 import { ACTIVE_BRANCH_ID } from "@/rms/tables/constants";
 import { createOrder } from "@/rms/tables/orders.service";
@@ -50,6 +54,7 @@ export default function MesasPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [cashRegisters, setCashRegisters] = useState<CashRegisterRow[]>([]);
+  const [idCashRegisterSession, setIdCashRegisterSession] = useState<string | null>(null);
   const [showOpenCaja, setShowOpenCaja] = useState(false);
   const [openingAmount, setOpeningAmount] = useState(500);
   const [openingCaja, setOpeningCaja] = useState(false);
@@ -98,6 +103,15 @@ export default function MesasPage() {
       setTables(tablesData);
       setCashRegisters(registersData);
       setActiveAreaId((prev) => prev ?? areasData[0]?.id_area ?? null);
+
+      const openRegister = registersData.find((r) => r.has_open_session);
+      if (openRegister) {
+        const session = await fetchActiveSession(openRegister.id_cash_register);
+        setIdCashRegisterSession(session?.id_cash_register_session ?? null);
+      } else {
+        setIdCashRegisterSession(null);
+      }
+
       return tablesData;
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el salón.");
@@ -541,6 +555,7 @@ export default function MesasPage() {
               <OrderPanel
                 table={selectedTable}
                 otherTables={tables.filter((t) => t.id_table !== selectedTable.id_table)}
+                idCashRegisterSession={idCashRegisterSession}
                 onClose={() => setSelectedTable(null)}
                 onFloorChanged={loadFloor}
               />

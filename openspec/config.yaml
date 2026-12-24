@@ -1,0 +1,65 @@
+schema: spec-driven
+
+project: rms_client
+artifact_store: hybrid   # engram + openspec; both are written for every SDD artifact
+
+context: |
+  Tech stack: Next.js 16 (App Router, webpack bundler), React 19, TypeScript 5 strict, Tailwind v3, zustand (persist middleware), axios, lucide-react.
+  Architecture: src/app/<route>/page.tsx stays thin; logic lives in src/rms/<module>/{*.types.ts, *.service.ts, components}.
+  Modules: auth, app-shell, home, users, tables, cashier, components/ui, core/http.
+  Testing: no test runner configured (no jest/vitest/playwright). Strict TDD disabled.
+  Style: ESLint via next lint defaults (no local eslint config file found), Tailwind via postcss.
+  Backend: rms_api (Node/TS, Postgres), deployed to Contabo VPS alongside SmartPOS Cloud — see project CLAUDE.md for ports/pm2 process names.
+
+strict_tdd: false
+
+testing:
+  test_runner: none
+  reason: "No jest/vitest/playwright/cypress in package.json devDependencies; no test config files present."
+  layers:
+    unit: false
+    integration: false
+    e2e: false
+  coverage:
+    available: false
+    command: ""
+  quality:
+    linter:
+      available: true
+      command: "next lint"
+      note: "Uses next lint defaults; no standalone eslint.config.* found in repo root."
+    type_checker:
+      available: true
+      command: "tsc --noEmit"
+      note: "strict: true in tsconfig.json"
+    formatter:
+      available: false
+      command: ""
+
+rules:
+  proposal:
+    - Include rollback plan for risky changes
+    - Flag any change touching VPS deploy (Plan A/B) or DB schema per project CLAUDE.md
+  specs:
+    - Use Given/When/Then for scenarios
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY)
+  design:
+    - Keep src/app/<route>/page.tsx thin; put logic in src/rms/<module>/
+    - Follow existing *.types.ts / *.service.ts / component split per module
+    - Document zustand store shape (and persist middleware keys) for any new client state
+  tasks:
+    - Group by phase, use hierarchical numbering
+    - Keep tasks completable in one session
+  apply:
+    guidelines:
+      - Follow existing code patterns (thin page.tsx, service/types split under src/rms/<module>/)
+      - Use the @/* path alias (maps to ./src/*)
+      - Respect TypeScript strict mode — no implicit any, no unchecked nulls
+    tdd: false           # No test runner configured; strict TDD unavailable
+    test_command: ""
+  verify:
+    test_command: ""
+    build_command: "npm run build"
+    coverage_threshold: 0
+  archive:
+    - Warn before merging destructive deltas

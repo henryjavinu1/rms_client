@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/rms/components/ui/Button";
-import { fetchCategoryLeaves } from "./categories.service";
-import type { CategoryLeaf } from "./categories.types";
-import { fetchModifiersByGroup, fetchProductModifierGroups } from "./modifierGroups.service";
-import type { ModifierOption, ProductModifierGroup } from "./modifierGroups.types";
+import { fetchCategoryLeaves } from "@/rms/catalog/categories.service";
+import type { CategoryLeaf } from "@/rms/catalog/categories.types";
+import { fetchModifiersByGroup, fetchProductModifierGroups } from "@/rms/catalog/modifierGroups.service";
+import type { ModifierOption, ProductModifierGroup } from "@/rms/catalog/modifierGroups.types";
 import { fetchActiveProducts } from "./products.service";
 import type { ProductRow } from "./products.types";
 
