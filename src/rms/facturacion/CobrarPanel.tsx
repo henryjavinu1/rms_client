@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/rms/components/ui/Button";
 import { Card } from "@/rms/components/ui/Card";
+import { CustomerPicker } from "@/rms/clientes/CustomerPicker";
 import type { OrderFull } from "@/rms/tables/orders.types";
 import { fetchPaymentMethods, registerSale } from "./facturacion.service";
 import type { PaymentMethod, RegisterSaleResult, SalePaymentInput } from "./facturacion.types";
@@ -27,20 +28,31 @@ export function CobrarPanel({
   idOrder,
   idCashRegisterSession,
   order,
+  itemIds,
+  total,
+  title = "Cobrar",
   onSuccess,
   onCancel,
 }: {
   idOrder: string;
   idCashRegisterSession: string;
   order: OrderFull;
+  /** When set, charges only these order-item ids (split-bill) instead of the whole order. */
+  itemIds?: string[];
+  /** Amount to charge — defaults to `order.total`. Required when `itemIds` is a subset. */
+  total?: number;
+  title?: string;
   onSuccess: (result: RegisterSaleResult) => void;
   onCancel: () => void;
 }) {
+  const chargeTotal = total ?? order.total;
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [loadingMethods, setLoadingMethods] = useState(true);
   const [lines, setLines] = useState<PaymentLine[]>([emptyLine()]);
   const [isFactura, setIsFactura] = useState(false);
   const [idCustomer, setIdCustomer] = useState("");
+  const [customerLabel, setCustomerLabel] = useState("");
+  const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,7 +81,7 @@ export function CobrarPanel({
   // `GREATEST(cash_tendered - cash_amount, 0)`), confirmed by reading
   // `database/functions/07_sales.sql` live.
   const paid = lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
-  const remaining = order.total - paid;
+  const remaining = chargeTotal - paid;
   const amountsBalance = Math.abs(remaining) < 0.01;
 
   const missingReference = lines.some(
@@ -107,6 +119,7 @@ export function CobrarPanel({
         payments,
         documentType: isFactura ? "FACTURA" : "TICKET",
         idCustomer: isFactura ? idCustomer.trim() || undefined : undefined,
+        itemIds,
       });
       onSuccess(result);
     } catch (err) {
@@ -119,13 +132,13 @@ export function CobrarPanel({
   return (
     <Card className="space-y-3 border-brand-200">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-gray-900">Cobrar</p>
+        <p className="text-sm font-semibold text-gray-900">{title}</p>
         <button onClick={onCancel} className="text-sm text-gray-400 hover:text-gray-700">
           Cerrar
         </button>
       </div>
 
-      <p className="text-lg font-bold text-gray-900">Total: L {order.total.toFixed(2)}</p>
+      <p className="text-lg font-bold text-gray-900">Total: L {chargeTotal.toFixed(2)}</p>
 
       <div className="space-y-2">
         {lines.map((line, i) => {
@@ -223,16 +236,28 @@ export function CobrarPanel({
         Emitir factura
       </label>
       {isFactura ? (
-        <div>
-          <input
-            value={idCustomer}
-            onChange={(e) => setIdCustomer(e.target.value)}
-            placeholder="ID del cliente (UUID)"
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-          />
-          <p className="mt-1 text-xs text-gray-400">
-            Pegá el ID del cliente — la búsqueda de clientes llega en una fase posterior.
-          </p>
+        <div className="space-y-2">
+          {idCustomer && !showCustomerPicker ? (
+            <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
+              <span className="text-gray-700">Cliente: {customerLabel || idCustomer}</span>
+              <button
+                type="button"
+                onClick={() => setShowCustomerPicker(true)}
+                className="text-xs text-brand-700 hover:underline"
+              >
+                Cambiar
+              </button>
+            </div>
+          ) : (
+            <CustomerPicker
+              onPick={(customer) => {
+                setIdCustomer(customer.id_customer);
+                setCustomerLabel(customer.label);
+                setShowCustomerPicker(false);
+              }}
+              onCancel={() => setShowCustomerPicker(false)}
+            />
+          )}
         </div>
       ) : null}
 

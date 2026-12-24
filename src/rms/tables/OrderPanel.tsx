@@ -52,6 +52,16 @@ export function OrderPanel({
   const [showCobrar, setShowCobrar] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // The API doesn't expose which order items were already charged (`fetchOrder`
+  // keeps returning every item regardless of `id_sale`, confirmed live against
+  // `ps_register_sale` — it only filters pending items server-side when
+  // registering the sale, not when reading the order back). We track charged
+  // item ids ourselves for the lifetime of this panel so a split-bill charge
+  // doesn't let the cashier re-select an already-paid item.
+  const [chargedItemIds, setChargedItemIds] = useState<Set<string>>(new Set());
+  const [showSplit, setShowSplit] = useState(false);
+  const [splitSelection, setSplitSelection] = useState<Set<string>>(new Set());
+
   async function loadOrder(id: string) {
     setLoading(true);
     setError(null);
@@ -66,6 +76,8 @@ export function OrderPanel({
 
   useEffect(() => {
     setIdOrder(table.id_order);
+    setChargedItemIds(new Set());
+    setSplitSelection(new Set());
     if (table.id_order) {
       loadOrder(table.id_order);
     } else {
@@ -148,6 +160,15 @@ export function OrderPanel({
 
   async function handleCobrarSuccess(result: RegisterSaleResult) {
     setShowCobrar(false);
+    // Mark every item that was still unpaid as charged — this Cobrar either
+    // charged the whole order (no prior splits) or the remaining subset
+    // (after one or more prior split charges), so either way nothing stays
+    // pending once this succeeds.
+    setChargedItemIds((prev) => {
+      const next = new Set(prev);
+      unpaidItems.forEach((i) => next.add(i.id_order_item));
+      return next;
+    });
     const parts = [`Venta ${result.o_sales_code} registrada.`];
     const changeDue = Number(result.o_change_due);
     if (changeDue > 0) parts.push(`Cambio: L ${changeDue.toFixed(2)}.`);
@@ -155,6 +176,32 @@ export function OrderPanel({
     setNotice(parts.join(" "));
     onFloorChanged();
     if (idOrder) await loadOrder(idOrder);
+  }
+
+  async function handleSplitSuccess(result: RegisterSaleResult) {
+    setChargedItemIds((prev) => {
+      const next = new Set(prev);
+      splitSelection.forEach((id) => next.add(id));
+      return next;
+    });
+    setSplitSelection(new Set());
+    setShowSplit(false);
+    const parts = [`Venta parcial ${result.o_sales_code} registrada.`];
+    const changeDue = Number(result.o_change_due);
+    if (changeDue > 0) parts.push(`Cambio: L ${changeDue.toFixed(2)}.`);
+    if (result.o_invoice_number) parts.push(`Factura ${result.o_invoice_number}.`);
+    setNotice(parts.join(" "));
+    onFloorChanged();
+    if (idOrder) await loadOrder(idOrder);
+  }
+
+  function toggleSplitItem(idOrderItem: string) {
+    setSplitSelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(idOrderItem)) next.delete(idOrderItem);
+      else next.add(idOrderItem);
+      return next;
+    });
   }
 
   async function handleMoveOrMerge(target: TableFloorRow) {
@@ -178,6 +225,33 @@ export function OrderPanel({
       setBusy(false);
     }
   }
+
+  const unpaidItems = order?.items.filter((i) => !chargedItemIds.has(i.id_order_item)) ?? [];
+  const splitItems = unpaidItems.filter((i) => splitSelection.has(i.id_order_item));
+
+  // `fetchOrder` always returns every item and a stale subtotal/tax/total
+  // regardless of how many were already charged in a previous partial sale
+  // (confirmed live: `operation.fn_get_order_by_id_full` never filters by
+  // `id_sale`, and `ps_register_sale` doesn't recompute `orders.total`
+  // either) — so any subset charge (split OR the remaining full-charge after
+  // a split) must derive its own subtotal/tax from `unpaidItems`, never from
+  // `order.subtotal`/`order.total` directly once anything has been charged.
+  function subsetAmounts(items: typeof unpaidItems) {
+    const subtotal = items.reduce((sum, i) => sum + i.quantity * (i.unit_price + i.modifiers_total), 0);
+    // Proportional to the order's overall tax rate (no per-item tax_rate is
+    // exposed on OrderFull.items) — approximates this subset's share of the
+    // order's total tax.
+    const taxShare = order && order.subtotal > 0 ? (subtotal / order.subtotal) * order.tax_amount : 0;
+    return { subtotal, total: subtotal + taxShare };
+  }
+
+  const { subtotal: splitSubtotal, total: splitTotal } = subsetAmounts(splitItems);
+  const hasPartialCharges = chargedItemIds.size > 0;
+  const { total: remainingTotal } = subsetAmounts(unpaidItems);
+  const fullChargeTotal = hasPartialCharges ? remainingTotal : (order?.total ?? 0);
+  const fullChargeItemIds = hasPartialCharges
+    ? unpaidItems.map((i) => i.id_order_item)
+    : undefined;
 
   return (
     <Card className="sticky top-6">
@@ -235,20 +309,40 @@ export function OrderPanel({
             {order.items.length === 0 ? (
               <p className="text-sm text-gray-500">Todavía no hay ítems en esta orden.</p>
             ) : (
-              order.items.map((item) => (
-                <div
-                  key={item.id_order_item}
-                  className="flex items-center justify-between rounded-md border border-gray-100 px-3 py-2 text-sm"
-                >
-                  <div>
-                    <span className="font-medium text-gray-900">
-                      {item.quantity}× {item.product_name}
+              order.items.map((item) => {
+                const charged = chargedItemIds.has(item.id_order_item);
+                return (
+                  <div
+                    key={item.id_order_item}
+                    className="flex items-center justify-between rounded-md border border-gray-100 px-3 py-2 text-sm"
+                  >
+                    <div className="flex items-center gap-2">
+                      {showSplit && !charged ? (
+                        <input
+                          type="checkbox"
+                          checked={splitSelection.has(item.id_order_item)}
+                          onChange={() => toggleSplitItem(item.id_order_item)}
+                          className="rounded border-gray-300"
+                        />
+                      ) : null}
+                      <div>
+                        <span
+                          className={`font-medium ${charged ? "text-gray-400 line-through" : "text-gray-900"}`}
+                        >
+                          {item.quantity}× {item.product_name}
+                        </span>
+                        <p className="text-xs text-gray-500">
+                          {item.kitchen_status}
+                          {charged ? " · Pagado" : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={charged ? "text-gray-400" : "text-gray-700"}>
+                      L {item.unit_price.toFixed(2)}
                     </span>
-                    <p className="text-xs text-gray-500">{item.kitchen_status}</p>
                   </div>
-                  <span className="text-gray-700">L {item.unit_price.toFixed(2)}</span>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -353,9 +447,41 @@ export function OrderPanel({
               idOrder={idOrder}
               idCashRegisterSession={idCashRegisterSession}
               order={order}
+              itemIds={fullChargeItemIds}
+              total={fullChargeTotal}
               onSuccess={handleCobrarSuccess}
               onCancel={() => setShowCobrar(false)}
             />
+          ) : showSplit && idCashRegisterSession ? (
+            <div className="space-y-2 rounded-md border border-gray-200 p-3">
+              <p className="text-xs font-medium text-gray-700">
+                Dividir cuenta — marcá los ítems a cobrar en esta venta parcial.
+              </p>
+              {unpaidItems.length === 0 ? (
+                <p className="text-sm text-gray-500">No quedan ítems pendientes de cobro.</p>
+              ) : (
+                <p className="text-sm text-gray-500">
+                  Seleccionados: {splitItems.length} · Subtotal: L {splitSubtotal.toFixed(2)} ·
+                  Total: L {splitTotal.toFixed(2)}
+                </p>
+              )}
+              {splitItems.length > 0 ? (
+                <CobrarPanel
+                  idOrder={idOrder}
+                  idCashRegisterSession={idCashRegisterSession}
+                  order={order}
+                  itemIds={Array.from(splitSelection)}
+                  total={splitTotal}
+                  title="Cobrar selección"
+                  onSuccess={handleSplitSuccess}
+                  onCancel={() => setShowSplit(false)}
+                />
+              ) : (
+                <Button type="button" onClick={() => setShowSplit(false)}>
+                  Cancelar
+                </Button>
+              )}
+            </div>
           ) : (
             <div className="flex flex-wrap gap-2">
               <Button
@@ -384,8 +510,11 @@ export function OrderPanel({
               >
                 Enviar a cocina
               </Button>
-              {order.items.length > 0 &&
-              (order.status === "ABIERTA" || order.status === "CUENTA_SOLICITADA") ? (
+              {unpaidItems.length > 0 &&
+              (order.status === "ABIERTA" ||
+                order.status === "PENDIENTE" ||
+                order.status === "CUENTA_SOLICITADA" ||
+                order.status === "PAGO_PARCIAL") ? (
                 <Button
                   type="button"
                   onClick={() => setShowCobrar(true)}
@@ -396,12 +525,22 @@ export function OrderPanel({
                   Cobrar
                 </Button>
               ) : null}
+              {unpaidItems.length > 1 &&
+              (order.status === "ABIERTA" ||
+                order.status === "PENDIENTE" ||
+                order.status === "CUENTA_SOLICITADA" ||
+                order.status === "PAGO_PARCIAL") ? (
+                <Button
+                  type="button"
+                  onClick={() => setShowSplit(true)}
+                  disabled={busy || !idCashRegisterSession}
+                  title={!idCashRegisterSession ? "Necesita una caja abierta" : undefined}
+                >
+                  Dividir cuenta
+                </Button>
+              ) : null}
             </div>
           )}
-
-          <p className="text-xs text-gray-400">
-            Dividir cuenta todavía no está conectado.
-          </p>
         </div>
       ) : null}
     </Card>

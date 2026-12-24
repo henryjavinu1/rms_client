@@ -5,7 +5,14 @@ export interface ApiEnvelope<T> {
   message?: string;
 }
 
-export type OrderStatus = "ABIERTA" | "CUENTA_SOLICITADA" | "PAGADA" | "CERRADA" | "ANULADA";
+export type OrderStatus =
+  | "ABIERTA"
+  | "PENDIENTE"
+  | "CUENTA_SOLICITADA"
+  | "PAGO_PARCIAL"
+  | "PAGADA"
+  | "CERRADA"
+  | "ANULADA";
 
 export interface OrderItemModifier {
   id_modifier: string;
