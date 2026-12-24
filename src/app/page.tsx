@@ -1,5 +1,5 @@
+import Link from "next/link";
 import { AppShell } from "@/rms/app-shell/AppShell";
-import { Button } from "@/rms/components/ui/Button";
 import { TablesStatusCard } from "@/rms/home/TablesStatusCard";
 import { ActiveOrdersCard } from "@/rms/home/ActiveOrdersCard";
 import { KitchenStatusCard } from "@/rms/home/KitchenStatusCard";
@@ -19,10 +19,18 @@ export default function Home() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button>Venta rápida</Button>
-          <Button className="border-green-600 bg-green-600 text-white hover:bg-green-700">
+          <Link
+            href="/venta-rapida"
+            className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Venta rápida
+          </Link>
+          <Link
+            href="/mesas"
+            className="rounded-md border border-brand-600 bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+          >
             + Abrir mesa
-          </Button>
+          </Link>
         </div>
       </div>
 
