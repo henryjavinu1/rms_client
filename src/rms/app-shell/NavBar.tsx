@@ -1,22 +1,22 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { navItems } from "./nav.config";
-import { useActiveNavStore } from "./useActiveNav.store";
 
 export function NavBar() {
-  const activeKey = useActiveNavStore((s) => s.activeKey);
-  const setActiveKey = useActiveNavStore((s) => s.setActiveKey);
+  const pathname = usePathname();
 
   return (
     <nav className="flex w-full items-center justify-start gap-2 overflow-x-auto border-b border-gray-200 bg-white px-4 py-2">
       {navItems.map((item) => {
         const Icon = item.icon;
-        const isActive = item.key === activeKey;
+        const isActive = pathname === item.path;
 
         return (
-          <button
+          <Link
             key={item.key}
-            onClick={() => setActiveKey(item.key)}
+            href={item.path}
             className={`relative flex min-w-[88px] flex-col items-center gap-1 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
               isActive
                 ? "bg-brand-600 text-white"
@@ -30,7 +30,7 @@ export function NavBar() {
             ) : null}
             <Icon size={18} />
             <span>{item.label}</span>
-          </button>
+          </Link>
         );
       })}
     </nav>
