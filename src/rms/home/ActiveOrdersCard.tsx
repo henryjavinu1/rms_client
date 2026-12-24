@@ -1,31 +1,43 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { Card } from "@/rms/components/ui/Card";
+import { fetchTablesFloor } from "@/rms/tables/tables.service";
+import type { TableFloorRow } from "@/rms/tables/tables.types";
+import { ACTIVE_BRANCH_ID } from "@/rms/tables/constants";
 
-type StageTone = "pending" | "preparing" | "ready" | "delivered";
-
-const stageClasses: Record<StageTone, string> = {
-  pending: "bg-gray-100 text-gray-600",
-  preparing: "bg-amber-100 text-amber-700",
-  ready: "bg-green-100 text-green-700",
-  delivered: "bg-blue-100 text-blue-700",
-};
-
-const stageLabel: Record<StageTone, string> = {
-  pending: "Sin enviar",
-  preparing: "En preparación",
-  ready: "Listo para servir",
-  delivered: "Entregado",
-};
-
-const orders: { origin: string; ref: string; time: string; stage: StageTone }[] = [
-  { origin: "Mesa 5", ref: "Orden #128", time: "45 min", stage: "ready" },
-  { origin: "Mesa 2", ref: "Orden #131", time: "18 min", stage: "preparing" },
-  { origin: "Mesa 8", ref: "Orden #133", time: "25 min", stage: "preparing" },
-  { origin: "Mesa 11", ref: "Orden #135", time: "8 min", stage: "pending" },
-  { origin: "Para llevar", ref: "Orden #089", time: "6 min", stage: "preparing" },
-  { origin: "Domicilio", ref: "Orden #044", time: "12 min", stage: "delivered" },
-];
+function formatElapsed(openedAt: string | null): string {
+  if (!openedAt) return "";
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(openedAt).getTime()) / 60000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} h ${minutes % 60} min`;
+}
 
 export function ActiveOrdersCard() {
+  const [orders, setOrders] = useState<TableFloorRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await fetchTablesFloor(ACTIVE_BRANCH_ID);
+        if (active) setOrders(data.filter((t) => t.id_order));
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : "No se pudieron cargar los pedidos.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <Card>
       <div className="mb-3 flex items-center justify-between">
@@ -33,24 +45,32 @@ export function ActiveOrdersCard() {
         <span className="text-xs text-gray-500">{orders.length} en curso</span>
       </div>
 
-      <div className="space-y-2">
-        {orders.map((o) => (
-          <div
-            key={o.ref}
-            className="flex items-center justify-between rounded-md border border-gray-100 px-3 py-2 text-sm"
-          >
-            <div>
-              <span className="font-medium text-gray-900">{o.origin}</span>{" "}
-              <span className="text-gray-500">
-                · {o.ref} · {o.time}
+      {loading ? (
+        <p className="text-sm text-gray-500">Cargando…</p>
+      ) : error ? (
+        <p className="text-sm text-red-600">No se pudo cargar: {error}</p>
+      ) : orders.length === 0 ? (
+        <p className="text-sm text-gray-500">No hay pedidos activos.</p>
+      ) : (
+        <div className="space-y-2">
+          {orders.map((o) => (
+            <div
+              key={o.id_order}
+              className="flex items-center justify-between rounded-md border border-gray-100 px-3 py-2 text-sm"
+            >
+              <div>
+                <span className="font-medium text-gray-900">Mesa {o.number}</span>{" "}
+                <span className="text-gray-500">
+                  · {o.guests ?? 0} pers. · {formatElapsed(o.opened_at)}
+                </span>
+              </div>
+              <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-700">
+                Ocupada
               </span>
             </div>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${stageClasses[o.stage]}`}>
-              {stageLabel[o.stage]}
-            </span>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }
