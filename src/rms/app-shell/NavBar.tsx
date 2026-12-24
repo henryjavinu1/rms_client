@@ -8,7 +8,7 @@ export function NavBar() {
   const setActiveKey = useActiveNavStore((s) => s.setActiveKey);
 
   return (
-    <nav className="flex items-center justify-between gap-1 border-b border-gray-200 bg-white px-4 py-2 overflow-x-auto">
+    <nav className="flex w-full items-center justify-start gap-2 overflow-x-auto border-b border-gray-200 bg-white px-4 py-2">
       {navItems.map((item) => {
         const Icon = item.icon;
         const isActive = item.key === activeKey;
