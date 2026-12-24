@@ -31,7 +31,8 @@ export interface RegisterSalePayload {
 export interface RegisterSaleResult {
   o_id_sale: string;
   o_sales_code: string;
-  o_change_due: number;
+  /** `numeric` column from a `RETURNS TABLE` function — `pg` returns it as a string. */
+  o_change_due: string;
   o_id_fiscal_invoice: string | null;
   o_invoice_number: string | null;
 }

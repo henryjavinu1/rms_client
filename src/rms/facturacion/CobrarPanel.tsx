@@ -10,11 +10,17 @@ import type { PaymentMethod, RegisterSaleResult, SalePaymentInput } from "./fact
 interface PaymentLine {
   idPaymentMethod: string;
   amount: string;
+  amountTendered: string;
   reference: string;
 }
 
 function emptyLine(): PaymentLine {
-  return { idPaymentMethod: "", amount: "", reference: "" };
+  return { idPaymentMethod: "", amount: "", amountTendered: "", reference: "" };
+}
+
+function isCashMethod(methods: PaymentMethod[], idPaymentMethod: string): boolean {
+  const method = methods.find((m) => m.id_payment_method === idPaymentMethod);
+  return !!method && method.name.toLowerCase().includes("efectivo");
 }
 
 export function CobrarPanel({
@@ -56,9 +62,31 @@ export function CobrarPanel({
     setLines((prev) => prev.filter((_, i) => i !== index));
   }
 
+  // The API requires sum(payments.amount) to equal the order total EXACTLY
+  // (ps_register_sale: `IF ROUND(v_sum_payments,2) <> ROUND(v_total,2) THEN RAISE EXCEPTION`).
+  // Overpaying is not a valid way to request change — change only comes from
+  // amountTendered on the cash line (server computes
+  // `GREATEST(cash_tendered - cash_amount, 0)`), confirmed by reading
+  // `database/functions/07_sales.sql` live.
   const paid = lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
-  const missing = order.total - paid;
-  const canSubmit = missing <= 0 && lines.every((l) => l.idPaymentMethod && Number(l.amount) > 0);
+  const remaining = order.total - paid;
+  const amountsBalance = Math.abs(remaining) < 0.01;
+
+  const missingReference = lines.some(
+    (l) => l.idPaymentMethod && !isCashMethod(methods, l.idPaymentMethod) && !l.reference.trim(),
+  );
+
+  const previewChange = lines.reduce((sum, l) => {
+    if (!isCashMethod(methods, l.idPaymentMethod)) return sum;
+    const tendered = Number(l.amountTendered) || Number(l.amount) || 0;
+    const amount = Number(l.amount) || 0;
+    return sum + Math.max(tendered - amount, 0);
+  }, 0);
+
+  const canSubmit =
+    amountsBalance &&
+    !missingReference &&
+    lines.every((l) => l.idPaymentMethod && Number(l.amount) > 0);
 
   async function handleSubmit() {
     setSubmitting(true);
@@ -67,6 +95,10 @@ export function CobrarPanel({
       const payments: SalePaymentInput[] = lines.map((l) => ({
         idPaymentMethod: l.idPaymentMethod,
         amount: Number(l.amount),
+        amountTendered:
+          isCashMethod(methods, l.idPaymentMethod) && l.amountTendered.trim()
+            ? Number(l.amountTendered)
+            : undefined,
         reference: l.reference.trim() || undefined,
       }));
       const result = await registerSale({
@@ -96,46 +128,67 @@ export function CobrarPanel({
       <p className="text-lg font-bold text-gray-900">Total: L {order.total.toFixed(2)}</p>
 
       <div className="space-y-2">
-        {lines.map((line, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <select
-              value={line.idPaymentMethod}
-              onChange={(e) => updateLine(i, { idPaymentMethod: e.target.value })}
-              className="flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-            >
-              <option value="">Método…</option>
-              {methods.map((m) => (
-                <option key={m.id_payment_method} value={m.id_payment_method}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              value={line.amount}
-              onChange={(e) => updateLine(i, { amount: e.target.value })}
-              placeholder="Monto"
-              className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-            />
-            <input
-              value={line.reference}
-              onChange={(e) => updateLine(i, { reference: e.target.value })}
-              placeholder="Referencia (no efectivo)"
-              className="w-32 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-            />
-            {lines.length > 1 ? (
-              <button
-                type="button"
-                onClick={() => removeLine(i)}
-                className="text-xs text-gray-400 hover:text-red-600"
-              >
-                Quitar
-              </button>
-            ) : null}
-          </div>
-        ))}
+        {lines.map((line, i) => {
+          const cash = isCashMethod(methods, line.idPaymentMethod);
+          return (
+            <div key={i} className="space-y-1 rounded-md border border-gray-100 p-2">
+              <div className="flex items-center gap-2">
+                <select
+                  value={line.idPaymentMethod}
+                  onChange={(e) => updateLine(i, { idPaymentMethod: e.target.value })}
+                  className="flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                >
+                  <option value="">Método…</option>
+                  {methods.map((m) => (
+                    <option key={m.id_payment_method} value={m.id_payment_method}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={line.amount}
+                  onChange={(e) => updateLine(i, { amount: e.target.value })}
+                  placeholder="Monto"
+                  className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                />
+                {!cash ? (
+                  <input
+                    value={line.reference}
+                    onChange={(e) => updateLine(i, { reference: e.target.value })}
+                    placeholder="Referencia"
+                    className="w-32 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                  />
+                ) : null}
+                {lines.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => removeLine(i)}
+                    className="text-xs text-gray-400 hover:text-red-600"
+                  >
+                    Quitar
+                  </button>
+                ) : null}
+              </div>
+              {cash ? (
+                <div className="flex items-center gap-2 pl-1">
+                  <label className="text-xs text-gray-500">Recibido (para el cambio):</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={line.amountTendered}
+                    onChange={(e) => updateLine(i, { amountTendered: e.target.value })}
+                    placeholder={line.amount || "0"}
+                    className="w-24 rounded-md border border-gray-300 px-2 py-1 text-xs"
+                  />
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
         <button
           type="button"
           onClick={addLine}
@@ -148,10 +201,17 @@ export function CobrarPanel({
 
       <div className="flex justify-between text-sm">
         <span className="text-gray-500">Pagado: L {paid.toFixed(2)}</span>
-        <span className={missing > 0 ? "text-red-700" : "text-green-700"}>
-          {missing > 0 ? `Falta: L ${missing.toFixed(2)}` : `Cambio: L ${Math.abs(missing).toFixed(2)}`}
+        <span className={remaining > 0 ? "text-red-700" : remaining < 0 ? "text-amber-700" : "text-gray-500"}>
+          {remaining > 0.01
+            ? `Falta: L ${remaining.toFixed(2)}`
+            : remaining < -0.01
+              ? `Sobra: L ${Math.abs(remaining).toFixed(2)} (ajustá los montos, el total tiene que ser exacto)`
+              : "Monto exacto"}
         </span>
       </div>
+      {previewChange > 0 ? (
+        <p className="text-sm text-green-700">Cambio a entregar: L {previewChange.toFixed(2)}</p>
+      ) : null}
 
       <label className="flex items-center gap-2 text-sm text-gray-700">
         <input

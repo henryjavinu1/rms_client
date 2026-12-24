@@ -116,7 +116,8 @@ export default function VentaRapidaPage() {
   function handleCobrarSuccess(result: RegisterSaleResult) {
     setShowCobrar(false);
     const parts = [`Venta ${result.o_sales_code} registrada.`];
-    if (result.o_change_due > 0) parts.push(`Cambio: L ${result.o_change_due.toFixed(2)}.`);
+    const changeDue = Number(result.o_change_due);
+    if (changeDue > 0) parts.push(`Cambio: L ${changeDue.toFixed(2)}.`);
     setNotice(parts.join(" "));
     setIdOrder(null);
     setOrder(null);
