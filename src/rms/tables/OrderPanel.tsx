@@ -44,6 +44,7 @@ export function OrderPanel({
 
   const [showPicker, setShowPicker] = useState(false);
   const [showMovePicker, setShowMovePicker] = useState(false);
+  const [showSendConfirm, setShowSendConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function loadOrder(id: string) {
@@ -89,12 +90,16 @@ export function OrderPanel({
     }
   }
 
-  async function handleAddItem(productId: string, quantity: number) {
+  async function handleAddItem(productId: string, quantity: number, modifierIds: string[]) {
     if (!idOrder) return;
     setBusy(true);
     setActionError(null);
     try {
-      await addOrderItem(idOrder, { idProduct: productId, quantity });
+      await addOrderItem(idOrder, {
+        idProduct: productId,
+        quantity,
+        modifierIds: modifierIds.length > 0 ? modifierIds : undefined,
+      });
       setShowPicker(false);
       await loadOrder(idOrder);
     } catch (err) {
@@ -104,7 +109,7 @@ export function OrderPanel({
     }
   }
 
-  async function handleSendToKitchen() {
+  async function handleConfirmSend() {
     if (!idOrder) return;
     setBusy(true);
     setActionError(null);
@@ -112,6 +117,7 @@ export function OrderPanel({
     try {
       const result = await sendOrderToKitchen(idOrder);
       setNotice(`${result.o_items_sent} ítem(s) enviados a cocina.`);
+      setShowSendConfirm(false);
       await loadOrder(idOrder);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "No se pudo enviar a cocina.");
@@ -232,7 +238,7 @@ export function OrderPanel({
 
           {showPicker ? (
             <ProductPicker
-              onPick={(p, qty) => handleAddItem(p.id_product, qty)}
+              onPick={(p, qty, modifierIds) => handleAddItem(p.id_product, qty, modifierIds)}
               onCancel={() => setShowPicker(false)}
             />
           ) : null}
@@ -284,6 +290,48 @@ export function OrderPanel({
             </div>
           ) : null}
 
+          {showSendConfirm ? (
+            (() => {
+              const pending = order.items.filter((i) => i.kitchen_status === "PENDIENTE_ENVIO");
+              const byStation = pending.reduce<Record<string, typeof pending>>((acc, item) => {
+                (acc[item.station_name] ??= []).push(item);
+                return acc;
+              }, {});
+              return (
+                <div className="space-y-2 rounded-md border border-gray-200 p-3">
+                  <p className="text-xs font-medium text-gray-700">Confirmar envío a cocina</p>
+                  {pending.length === 0 ? (
+                    <p className="text-sm text-gray-500">No hay ítems pendientes de enviar.</p>
+                  ) : (
+                    Object.entries(byStation).map(([station, items]) => (
+                      <div key={station}>
+                        <p className="text-xs font-semibold uppercase text-gray-500">{station}</p>
+                        {items.map((item) => (
+                          <p key={item.id_order_item} className="text-sm text-gray-700">
+                            {item.quantity}× {item.product_name}
+                          </p>
+                        ))}
+                      </div>
+                    ))
+                  )}
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      onClick={handleConfirmSend}
+                      disabled={busy || pending.length === 0}
+                      className="border-brand-600 bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-60"
+                    >
+                      Confirmar envío
+                    </Button>
+                    <Button type="button" onClick={() => setShowSendConfirm(false)}>
+                      Cancelar
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()
+          ) : null}
+
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => setShowPicker(true)} disabled={busy || showPicker}>
               Agregar ítems
@@ -300,7 +348,11 @@ export function OrderPanel({
             >
               Mover / unir
             </Button>
-            <Button onClick={handleSendToKitchen} disabled={busy || order.items.length === 0}>
+            <Button
+              type="button"
+              onClick={() => setShowSendConfirm(true)}
+              disabled={busy || order.items.length === 0}
+            >
               Enviar a cocina
             </Button>
           </div>

@@ -2,10 +2,13 @@ import { isAxiosError } from "axios";
 import { apiClient } from "@/core/http/apiClient";
 import type { ApiEnvelope, ProductRow } from "./products.types";
 
-export async function fetchActiveProducts(): Promise<ProductRow[]> {
+export async function fetchActiveProducts(filters?: {
+  name?: string;
+  idCategory?: string;
+}): Promise<ProductRow[]> {
   try {
     const { data } = await apiClient.get<ApiEnvelope<ProductRow[]>>("/inventory/products", {
-      params: { isActive: "true" },
+      params: { isActive: "true", name: filters?.name || undefined, idCategory: filters?.idCategory },
     });
     return data.data ?? [];
   } catch (err) {
