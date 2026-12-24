@@ -6,8 +6,8 @@ import { fetchCategoryLeaves } from "@/rms/catalog/categories.service";
 import type { CategoryLeaf } from "@/rms/catalog/categories.types";
 import { fetchModifiersByGroup, fetchProductModifierGroups } from "@/rms/catalog/modifierGroups.service";
 import type { ModifierOption, ProductModifierGroup } from "@/rms/catalog/modifierGroups.types";
-import { fetchActiveProducts } from "./products.service";
-import type { ProductRow } from "./products.types";
+import { fetchActiveProducts } from "@/rms/catalog/products.service";
+import type { ProductRow } from "@/rms/catalog/products.types";
 
 export function ProductPicker({
   onPick,

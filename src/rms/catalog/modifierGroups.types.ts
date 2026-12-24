@@ -21,3 +21,24 @@ export interface ModifierOption {
   ingredient_name: string | null;
   quantity: number | null;
 }
+
+export interface ModifierGroupRow {
+  id_modifier_group: string;
+  name: string;
+  selection_type: string;
+  is_required: boolean;
+  max_selections: number | null;
+  total_count: string;
+}
+
+export interface CreateModifierGroupPayload {
+  name: string;
+  selectionType: "UNICA" | "MULTIPLE";
+  isRequired?: "true" | "false";
+  maxSelections?: number;
+}
+
+export interface CreateModifierPayload {
+  name: string;
+  extraPrice?: number;
+}

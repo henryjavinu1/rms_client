@@ -1,6 +1,13 @@
 import { isAxiosError } from "axios";
 import { apiClient } from "@/core/http/apiClient";
-import type { ApiEnvelope, ModifierOption, ProductModifierGroup } from "./modifierGroups.types";
+import type {
+  ApiEnvelope,
+  CreateModifierGroupPayload,
+  CreateModifierPayload,
+  ModifierGroupRow,
+  ModifierOption,
+  ProductModifierGroup,
+} from "./modifierGroups.types";
 
 function unwrap<T>(message = "No se pudo completar la operación."): (err: unknown) => never {
   return (err: unknown) => {
@@ -32,5 +39,63 @@ export async function fetchModifiersByGroup(idGroup: string): Promise<ModifierOp
     return data.data ?? [];
   } catch (err) {
     return unwrap<ModifierOption[]>("No se pudieron cargar las opciones.")(err);
+  }
+}
+
+export async function fetchModifierGroups(): Promise<ModifierGroupRow[]> {
+  try {
+    const { data } = await apiClient.get<ApiEnvelope<ModifierGroupRow[]>>(
+      "/inventory/modifier-groups",
+    );
+    return data.data ?? [];
+  } catch (err) {
+    return unwrap<ModifierGroupRow[]>("No se pudieron cargar los grupos de modificadores.")(err);
+  }
+}
+
+export async function createModifierGroup(payload: CreateModifierGroupPayload): Promise<string> {
+  try {
+    const { data } = await apiClient.post<ApiEnvelope<string>>(
+      "/inventory/modifier-groups",
+      payload,
+    );
+    if (!data.data) {
+      throw new Error(data.message ?? "No se pudo crear el grupo de modificadores.");
+    }
+    return data.data;
+  } catch (err) {
+    return unwrap<string>("No se pudo crear el grupo de modificadores.")(err);
+  }
+}
+
+export async function createModifier(
+  idGroup: string,
+  payload: CreateModifierPayload,
+): Promise<string> {
+  try {
+    const { data } = await apiClient.post<ApiEnvelope<string>>(
+      `/inventory/modifier-groups/${idGroup}/modifiers`,
+      payload,
+    );
+    if (!data.data) {
+      throw new Error(data.message ?? "No se pudo crear la opción.");
+    }
+    return data.data;
+  } catch (err) {
+    return unwrap<string>("No se pudo crear la opción.")(err);
+  }
+}
+
+export async function setProductModifierGroups(
+  idProduct: string,
+  idModifierGroups: string[],
+): Promise<void> {
+  try {
+    await apiClient.put<ApiEnvelope<number>>(
+      `/inventory/products/${idProduct}/modifier-groups`,
+      { idModifierGroups },
+    );
+  } catch (err) {
+    return unwrap<number>("No se pudieron asignar los grupos de modificadores.")(err);
   }
 }
