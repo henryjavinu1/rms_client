@@ -72,3 +72,16 @@ export interface SendToKitchenResult {
   o_kitchen_tickets_created: number;
   o_items_sent: number;
 }
+
+export interface MoveTablePayload {
+  toTable: string;
+  reason?: string;
+  authorizedBy?: string;
+}
+
+export interface MergeTablesPayload {
+  idOrderOrigin: string;
+  idOrderDestination: string;
+  reason?: string;
+  authorizedBy?: string;
+}

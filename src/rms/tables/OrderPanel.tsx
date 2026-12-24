@@ -5,17 +5,28 @@ import { Button } from "@/rms/components/ui/Button";
 import { Card } from "@/rms/components/ui/Card";
 import { useAuthStore } from "@/rms/auth/auth.store";
 import { ACTIVE_BRANCH_ID } from "./constants";
-import { addOrderItem, createOrder, fetchOrder, requestAccount, sendOrderToKitchen } from "./orders.service";
+import {
+  addOrderItem,
+  createOrder,
+  fetchOrder,
+  mergeTables,
+  moveTable,
+  requestAccount,
+  sendOrderToKitchen,
+} from "./orders.service";
 import type { OrderFull } from "./orders.types";
 import { ProductPicker } from "./ProductPicker";
+import { TableStatusPill } from "./TableStatusPill";
 import type { TableFloorRow } from "./tables.types";
 
 export function OrderPanel({
   table,
+  otherTables,
   onClose,
   onFloorChanged,
 }: {
   table: TableFloorRow;
+  otherTables: TableFloorRow[];
   onClose: () => void;
   onFloorChanged: () => void;
 }) {
@@ -32,6 +43,7 @@ export function OrderPanel({
   const [opening, setOpening] = useState(false);
 
   const [showPicker, setShowPicker] = useState(false);
+  const [showMovePicker, setShowMovePicker] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function loadOrder(id: string) {
@@ -123,6 +135,28 @@ export function OrderPanel({
     }
   }
 
+  async function handleMoveOrMerge(target: TableFloorRow) {
+    if (!idOrder) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      if (target.id_order) {
+        await mergeTables({ idOrderOrigin: idOrder, idOrderDestination: target.id_order });
+      } else {
+        await moveTable(idOrder, { toTable: target.id_table });
+      }
+      setShowMovePicker(false);
+      onFloorChanged();
+      onClose();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "No se pudo mover ni unir la mesa.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Card className="sticky top-6">
       <div className="mb-4 flex items-start justify-between">
@@ -197,12 +231,11 @@ export function OrderPanel({
           </div>
 
           {showPicker ? (
-            <ProductPicker onPick={(p, qty) => handleAddItem(p.id_product, qty)} onCancel={() => setShowPicker(false)} />
-          ) : (
-            <Button type="button" onClick={() => setShowPicker(true)} disabled={busy}>
-              + Agregar ítem
-            </Button>
-          )}
+            <ProductPicker
+              onPick={(p, qty) => handleAddItem(p.id_product, qty)}
+              onCancel={() => setShowPicker(false)}
+            />
+          ) : null}
 
           <div className="space-y-1 border-t border-gray-100 pt-3 text-sm">
             <div className="flex justify-between text-gray-500">
@@ -222,20 +255,60 @@ export function OrderPanel({
           {actionError ? <p className="text-sm text-red-700">{actionError}</p> : null}
           {notice ? <p className="text-sm text-green-700">{notice}</p> : null}
 
-          <div className="flex gap-2">
+          {showMovePicker ? (
+            <div className="space-y-2 rounded-md border border-gray-200 p-3">
+              <p className="text-xs font-medium text-gray-700">
+                Elegí una mesa disponible para mover, u ocupada para unir:
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {otherTables.map((t) => (
+                  <button
+                    key={t.id_table}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleMoveOrMerge(t)}
+                    className="flex items-center justify-between rounded-md border border-gray-200 px-2 py-1.5 text-xs hover:border-brand-400 disabled:opacity-60"
+                  >
+                    <span>Mesa {t.number}</span>
+                    <TableStatusPill status={t.status} />
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMovePicker(false)}
+                className="text-xs text-gray-500 hover:text-gray-700"
+              >
+                Cancelar
+              </button>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={() => setShowPicker(true)} disabled={busy || showPicker}>
+              Agregar ítems
+            </Button>
+            {order.status === "ABIERTA" ? (
+              <Button onClick={handleRequestAccount} disabled={busy}>
+                Pre-cuenta
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              onClick={() => setShowMovePicker((v) => !v)}
+              disabled={busy || otherTables.length === 0}
+            >
+              Mover / unir
+            </Button>
             <Button onClick={handleSendToKitchen} disabled={busy || order.items.length === 0}>
               Enviar a cocina
             </Button>
-            {order.status === "ABIERTA" ? (
-              <Button
-                onClick={handleRequestAccount}
-                disabled={busy}
-                className="border-brand-600 bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-60"
-              >
-                Pedir la cuenta
-              </Button>
-            ) : null}
           </div>
+
+          <p className="text-xs text-gray-400">
+            Dividir cuenta y Cobrar necesitan el módulo de Caja (abrir caja + pagos) — todavía no
+            está conectado.
+          </p>
         </div>
       ) : null}
     </Card>

@@ -4,6 +4,8 @@ import type {
   AddOrderItemPayload,
   ApiEnvelope,
   CreateOrderPayload,
+  MergeTablesPayload,
+  MoveTablePayload,
   OrderFull,
   SendToKitchenResult,
 } from "./orders.types";
@@ -84,5 +86,27 @@ export async function requestAccount(idOrder: string): Promise<void> {
     await apiClient.post<ApiEnvelope<string>>(`/operation/orders/${idOrder}/request-account`, {});
   } catch (err) {
     return unwrap<string>("No se pudo pedir la cuenta.")(err);
+  }
+}
+
+export async function moveTable(idOrder: string, payload: MoveTablePayload): Promise<void> {
+  try {
+    await apiClient.post<ApiEnvelope<{ id_order: string }>>(
+      `/operation/orders/${idOrder}/move-table`,
+      payload,
+    );
+  } catch (err) {
+    return unwrap<{ id_order: string }>("No se pudo mover la mesa.")(err);
+  }
+}
+
+export async function mergeTables(payload: MergeTablesPayload): Promise<void> {
+  try {
+    await apiClient.post<ApiEnvelope<{ id_order: string }>>(
+      "/operation/orders/merge-tables",
+      payload,
+    );
+  } catch (err) {
+    return unwrap<{ id_order: string }>("No se pudieron unir las mesas.")(err);
   }
 }

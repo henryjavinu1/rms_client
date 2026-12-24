@@ -170,7 +170,7 @@ export default function MesasPage() {
                   {table.id_order ? (
                     <p className="text-xs text-gray-500">
                       {table.guests ?? "—"} comensales
-                      {table.total != null ? ` · L ${table.total.toFixed(2)}` : ""}
+                      {table.total != null ? ` · L ${Number(table.total).toFixed(2)}` : ""}
                     </p>
                   ) : null}
                 </button>
@@ -229,6 +229,7 @@ export default function MesasPage() {
             <div className="w-80 shrink-0">
               <OrderPanel
                 table={selectedTable}
+                otherTables={tables.filter((t) => t.id_table !== selectedTable.id_table)}
                 onClose={() => setSelectedTable(null)}
                 onFloorChanged={loadFloor}
               />

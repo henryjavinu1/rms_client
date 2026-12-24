@@ -27,7 +27,8 @@ export interface TableFloorRow {
   waiter_nick: string | null;
   id_order: string | null;
   guests: number | null;
-  total: number | null;
+  /** `numeric` column — the `pg` driver returns it as a string, not a number. */
+  total: string | null;
   opened_at: string | null;
 }
 
